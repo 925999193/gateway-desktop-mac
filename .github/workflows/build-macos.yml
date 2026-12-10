@@ -1,0 +1,46 @@
+name: Build macOS Universal DMG
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify build script permissions and run build
+        run: |
+          chmod +x Scripts/build-macos.sh
+          bash Scripts/build-macos.sh
+
+      - name: Verify Universal binary and bundle metadata
+        run: |
+          lipo -info "dist/AI 网关.app/Contents/MacOS/GatewayDesktopMac" | grep -q "x86_64"
+          lipo -info "dist/AI 网关.app/Contents/MacOS/GatewayDesktopMac" | grep -q "arm64"
+          codesign --verify --deep --strict --verbose=2 "dist/AI 网关.app"
+          shasum -a 256 dist/AI-Gateway-macOS-Universal.dmg dist/AI-Gateway-macOS-Universal.zip
+
+      - name: Upload DMG and ZIP artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AI-Gateway-macOS-Universal
+          path: |
+            dist/AI-Gateway-macOS-Universal.dmg
+            dist/AI-Gateway-macOS-Universal.zip
+          retention-days: 30
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/AI-Gateway-macOS-Universal.dmg
+            dist/AI-Gateway-macOS-Universal.zip
